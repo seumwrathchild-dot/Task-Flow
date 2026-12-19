@@ -1,0 +1,625 @@
+{
+  "entities": {
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Explicit Firestore admin role marker document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "granted_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "granted_by", "created_at"]
+    },
+    "DirectoryMember": {
+      "title": "DirectoryMember",
+      "description": "Non-PII team member directory entry for task assignee display and filtering.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "member"]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "role", "created_at"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile containing email and login identifier, strictly isolated to owner and admins.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "login_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "member"]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "email", "login_id", "role", "created_at", "updated_at"]
+    },
+    "MemberInvite": {
+      "title": "MemberInvite",
+      "description": "Admin-managed team member invitation assigning role and display name by normalized email hash ID.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "login_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "member"]
+        },
+        "created_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "email", "name", "login_id", "role", "created_by", "created_at"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "CSM tracked task with status workflow, bounded assignees, hashtags, and management review fields.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 40,
+          "pattern": "^TSK-[A-Z0-9]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 10000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "in_progress", "completed", "closed", "management_complete"]
+        },
+        "assigned_to": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assignees": {
+          "type": "array",
+          "description": "Bounded list of assigned user UIDs (1 to 50)."
+        },
+        "created_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "last_changed_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "management_assigned": {
+          "type": "boolean"
+        },
+        "hashtags": {
+          "type": "array",
+          "description": "Bounded list of task hashtags (0 to 20)."
+        },
+        "deadline": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "completed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "closed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "last_update_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "name",
+        "details",
+        "status",
+        "assigned_to",
+        "assignees",
+        "created_by",
+        "last_changed_by",
+        "management_assigned",
+        "hashtags",
+        "deadline",
+        "created_at",
+        "updated_at",
+        "completed_at",
+        "closed_at",
+        "last_update_at"
+      ]
+    },
+    "TaskUpdate": {
+      "title": "TaskUpdate",
+      "description": "Line or grid progress update nested under a parent task.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "task_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "entry_date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["line", "grid"]
+        },
+        "grid_rows": {
+          "type": "array",
+          "description": "Bounded spreadsheet rows stored as maps ({ cells: [...] }), max 50 rows."
+        },
+        "attachment_name": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "attachment_data": {
+          "type": "string",
+          "maxLength": 450000
+        },
+        "created_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "last_changed_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "task_id",
+        "note",
+        "entry_date",
+        "kind",
+        "grid_rows",
+        "attachment_name",
+        "attachment_data",
+        "created_by",
+        "last_changed_by",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "ActivityEvent": {
+      "title": "ActivityEvent",
+      "description": "Append-only task activity event for management date-range reporting.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "task_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "task_code": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 40
+        },
+        "task_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "assigned_names": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "event_type": {
+          "type": "string",
+          "enum": [
+            "task_created",
+            "task_updated",
+            "comment_insert",
+            "comment_update",
+            "comment_delete",
+            "assigned",
+            "reassigned",
+            "status_changed",
+            "management_approved",
+            "task_deleted"
+          ]
+        },
+        "actor_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actor_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "update_text": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "task_id",
+        "task_code",
+        "task_name",
+        "assigned_names",
+        "event_type",
+        "actor_id",
+        "actor_name",
+        "update_text",
+        "created_at"
+      ]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User-scoped task notification record.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipient_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "task_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "task_code": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "task_name": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "event_type": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "actor_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actor_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "read_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "event_id",
+        "recipient_id",
+        "task_id",
+        "task_code",
+        "task_name",
+        "event_type",
+        "title",
+        "body",
+        "actor_id",
+        "actor_name",
+        "read_at",
+        "created_at"
+      ]
+    },
+    "NotificationTemplate": {
+      "title": "NotificationTemplate",
+      "description": "Admin-editable notification title and body template.",
+      "type": "object",
+      "properties": {
+        "event_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title_template": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "body_template": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "updated_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["event_type", "title_template", "body_template", "revision", "updated_by", "updated_at"]
+    },
+    "NotificationTemplateAudit": {
+      "title": "NotificationTemplateAudit",
+      "description": "Append-only history of notification template changes.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "event_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actor_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actor_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "action": {
+          "type": "string",
+          "enum": ["updated", "reset"]
+        },
+        "title_template": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "body_template": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "event_type", "actor_id", "actor_name", "action", "title_template", "body_template", "created_at"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Admin UID registry."
+    },
+    "/directory/{uid}": {
+      "schema": { "$ref": "#/entities/DirectoryMember" },
+      "description": "Non-PII team member names and roles."
+    },
+    "/profiles/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and PII isolated to owner and admins."
+    },
+    "/member_invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/MemberInvite" },
+      "description": "Admin-managed team member role invites keyed by email SHA-256 hex."
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "CSM tasks scoped to assignees and admins."
+    },
+    "/tasks/{taskId}/updates/{updateId}": {
+      "schema": { "$ref": "#/entities/TaskUpdate" },
+      "description": "Progress updates and grids nested under a parent task."
+    },
+    "/activity_events/{eventId}": {
+      "schema": { "$ref": "#/entities/ActivityEvent" },
+      "description": "Append-only task activity events for admin reporting."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Recipient-scoped notifications."
+    },
+    "/notification_templates/{eventType}": {
+      "schema": { "$ref": "#/entities/NotificationTemplate" },
+      "description": "Admin-managed notification templates."
+    },
+    "/notification_template_audit/{auditId}": {
+      "schema": { "$ref": "#/entities/NotificationTemplateAudit" },
+      "description": "Append-only notification template change history."
+    }
+  }
+}

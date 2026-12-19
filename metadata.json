@@ -1,0 +1,8 @@
+{
+  "name": "TaskFlow Sites Clone",
+  "description": "Clone of the TaskFlow Sites source, imported from GitHub.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

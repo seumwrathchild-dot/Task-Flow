@@ -1,0 +1,466 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Security Primitives ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'seumwrathchild@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRole(role) {
+      return role is string && (role == 'admin' || role == 'member');
+    }
+
+    function isValidTaskStatus(status) {
+      return status is string && status in ['open', 'in_progress', 'completed', 'closed', 'management_complete'];
+    }
+
+    function isValidIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isNullableIsoDate(val) {
+      return val == null || isValidIsoDate(val);
+    }
+
+    function isNullableTimestamp(val) {
+      return val == null || val is timestamp;
+    }
+
+    function isNullableString(val, maxLen) {
+      return val == null || (val is string && val.size() <= maxLen);
+    }
+
+    // ---------- Entity Validation Blueprints (Pillar 2 & 5) ----------
+    function isValidAdminRole(data) {
+      return data.keys().hasAll(['uid', 'email', 'granted_by', 'created_at']) &&
+        data.keys().hasOnly(['uid', 'email', 'granted_by', 'created_at']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        isValidId(data.granted_by) &&
+        data.created_at is timestamp;
+    }
+
+    function isValidDirectoryMember(data) {
+      return data.keys().hasAll(['id', 'name', 'role', 'created_at']) &&
+        data.keys().hasOnly(['id', 'name', 'role', 'created_at']) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        isValidRole(data.role) &&
+        data.created_at is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['id', 'name', 'email', 'login_id', 'role', 'created_at', 'updated_at']) &&
+        data.keys().hasOnly(['id', 'name', 'email', 'login_id', 'role', 'created_at', 'updated_at']) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.login_id is string && data.login_id.size() >= 1 && data.login_id.size() <= 100 &&
+        isValidRole(data.role) &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidMemberInvite(data) {
+      return data.keys().hasAll(['id', 'email', 'name', 'login_id', 'role', 'created_by', 'created_at']) &&
+        data.keys().hasOnly(['id', 'email', 'name', 'login_id', 'role', 'created_by', 'created_at']) &&
+        isValidId(data.id) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        data.login_id is string && data.login_id.size() >= 1 && data.login_id.size() <= 100 &&
+        isValidRole(data.role) &&
+        isValidId(data.created_by) &&
+        data.created_at is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll([
+          'id', 'code', 'name', 'details', 'status', 'assigned_to', 'assignees',
+          'created_by', 'last_changed_by', 'management_assigned', 'hashtags',
+          'deadline', 'created_at', 'updated_at', 'completed_at', 'closed_at', 'last_update_at'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'code', 'name', 'details', 'status', 'assigned_to', 'assignees',
+          'created_by', 'last_changed_by', 'management_assigned', 'hashtags',
+          'deadline', 'created_at', 'updated_at', 'completed_at', 'closed_at', 'last_update_at'
+        ]) &&
+        isValidId(data.id) &&
+        data.code is string && data.code.size() >= 5 && data.code.size() <= 40 && data.code.matches('^TSK-[A-Z0-9]+$') &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 500 &&
+        isNullableString(data.details, 10000) &&
+        isValidTaskStatus(data.status) &&
+        isValidId(data.assigned_to) &&
+        data.assignees is list && data.assignees.size() >= 1 && data.assignees.size() <= 50 && data.assignees[0] is string &&
+        data.assigned_to in data.assignees &&
+        isValidId(data.created_by) &&
+        isValidId(data.last_changed_by) &&
+        data.management_assigned is bool &&
+        data.hashtags is list && data.hashtags.size() <= 20 && (data.hashtags.size() == 0 || data.hashtags[0] is string) &&
+        isNullableIsoDate(data.deadline) &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp &&
+        isNullableTimestamp(data.completed_at) &&
+        isNullableTimestamp(data.closed_at) &&
+        isNullableTimestamp(data.last_update_at);
+    }
+
+    function isValidTaskUpdate(data) {
+      return data.keys().hasAll([
+          'id', 'task_id', 'note', 'entry_date', 'kind', 'grid_rows',
+          'attachment_name', 'attachment_data', 'created_by', 'last_changed_by',
+          'created_at', 'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'task_id', 'note', 'entry_date', 'kind', 'grid_rows',
+          'attachment_name', 'attachment_data', 'created_by', 'last_changed_by',
+          'created_at', 'updated_at'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.task_id) &&
+        data.note is string && data.note.size() >= 1 && data.note.size() <= 20000 &&
+        isValidIsoDate(data.entry_date) &&
+        data.kind is string && (data.kind == 'line' || data.kind == 'grid') &&
+        (data.grid_rows == null || (data.grid_rows is list && data.grid_rows.size() <= 50 && (data.grid_rows.size() == 0 || data.grid_rows[0] is map))) &&
+        isNullableString(data.attachment_name, 250) &&
+        isNullableString(data.attachment_data, 450000) &&
+        isValidId(data.created_by) &&
+        isValidId(data.last_changed_by) &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidActivityEvent(data) {
+      return data.keys().hasAll([
+          'id', 'task_id', 'task_code', 'task_name', 'assigned_names',
+          'event_type', 'actor_id', 'actor_name', 'update_text', 'created_at'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'task_id', 'task_code', 'task_name', 'assigned_names',
+          'event_type', 'actor_id', 'actor_name', 'update_text', 'created_at'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.task_id) &&
+        data.task_code is string && data.task_code.size() >= 5 && data.task_code.size() <= 40 &&
+        data.task_name is string && data.task_name.size() >= 1 && data.task_name.size() <= 500 &&
+        data.assigned_names is string && data.assigned_names.size() <= 1000 &&
+        data.event_type is string && data.event_type in [
+          'task_created', 'task_updated', 'comment_insert', 'comment_update',
+          'comment_delete', 'assigned', 'reassigned', 'status_changed',
+          'management_approved', 'task_deleted'
+        ] &&
+        isValidId(data.actor_id) &&
+        data.actor_name is string && data.actor_name.size() >= 1 && data.actor_name.size() <= 200 &&
+        data.update_text is string && data.update_text.size() <= 20000 &&
+        data.created_at is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'id', 'event_id', 'recipient_id', 'task_id', 'task_code', 'task_name',
+          'event_type', 'title', 'body', 'actor_id', 'actor_name', 'read_at', 'created_at'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'event_id', 'recipient_id', 'task_id', 'task_code', 'task_name',
+          'event_type', 'title', 'body', 'actor_id', 'actor_name', 'read_at', 'created_at'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.event_id) &&
+        isValidId(data.recipient_id) &&
+        isValidId(data.task_id) &&
+        data.task_code is string && data.task_code.size() <= 40 &&
+        data.task_name is string && data.task_name.size() <= 500 &&
+        data.event_type is string && data.event_type.size() <= 64 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
+        data.body is string && data.body.size() <= 1000 &&
+        isValidId(data.actor_id) &&
+        data.actor_name is string && data.actor_name.size() >= 1 && data.actor_name.size() <= 200 &&
+        isNullableTimestamp(data.read_at) &&
+        data.created_at is timestamp;
+    }
+
+    function isValidNotificationTemplate(data) {
+      return data.keys().hasAll(['event_type', 'title_template', 'body_template', 'revision', 'updated_by', 'updated_at']) &&
+        data.keys().hasOnly(['event_type', 'title_template', 'body_template', 'revision', 'updated_by', 'updated_at']) &&
+        isValidId(data.event_type) && data.event_type.size() <= 64 &&
+        data.title_template is string && data.title_template.size() >= 1 && data.title_template.size() <= 300 &&
+        data.body_template is string && data.body_template.size() >= 1 && data.body_template.size() <= 1000 &&
+        data.revision is int && data.revision >= 0 &&
+        isValidId(data.updated_by) &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidNotificationTemplateAudit(data) {
+      return data.keys().hasAll(['id', 'event_type', 'actor_id', 'actor_name', 'action', 'title_template', 'body_template', 'created_at']) &&
+        data.keys().hasOnly(['id', 'event_type', 'actor_id', 'actor_name', 'action', 'title_template', 'body_template', 'created_at']) &&
+        isValidId(data.id) &&
+        isValidId(data.event_type) && data.event_type.size() <= 64 &&
+        isValidId(data.actor_id) &&
+        data.actor_name is string && data.actor_name.size() >= 1 && data.actor_name.size() <= 200 &&
+        data.action is string && (data.action == 'updated' || data.action == 'reset') &&
+        data.title_template is string && data.title_template.size() >= 1 && data.title_template.size() <= 300 &&
+        data.body_template is string && data.body_template.size() >= 1 && data.body_template.size() <= 1000 &&
+        data.created_at is timestamp;
+    }
+
+    // ---------- Relational Helpers (Pillar 1 Master Gate) ----------
+    function isTaskAssignee(taskData) {
+      return taskData.assigned_to == request.auth.uid || request.auth.uid in taskData.assignees;
+    }
+
+    function parentTaskExists(taskId) {
+      return exists(/databases/$(database)/documents/tasks/$(taskId));
+    }
+
+    function parentTask(taskId) {
+      return get(/databases/$(database)/documents/tasks/$(taskId)).data;
+    }
+
+    function canReadParentTask(taskId) {
+      return isAdmin() || (parentTaskExists(taskId) && isTaskAssignee(parentTask(taskId)));
+    }
+
+    function canWriteParentTaskUpdate(taskId) {
+      return parentTaskExists(taskId) && (
+        isAdmin() ||
+        (isTaskAssignee(parentTask(taskId)) && !(parentTask(taskId).status in ['closed', 'management_complete']))
+      );
+    }
+
+    // ---------- Collection Rules ----------
+
+    match /admins/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && (uid == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(uid) && isValidAdminRole(incoming()) &&
+        incoming().uid == uid &&
+        incoming().created_at == request.time &&
+        incoming().granted_by == request.auth.uid &&
+        isAdmin();
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    match /directory/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid);
+      allow list: if isVerifiedUser();
+      allow create: if isVerifiedUser() && isValidId(uid) && isValidDirectoryMember(incoming()) &&
+        incoming().id == uid &&
+        incoming().created_at == request.time && (
+          isAdmin() ||
+          (uid == request.auth.uid && incoming().role == 'member')
+        );
+      allow update: if isVerifiedUser() && isValidId(uid) && isValidDirectoryMember(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().created_at == existing().created_at && (
+          isAdmin() ||
+          (uid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name']))
+        );
+      allow delete: if isAdmin() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    match /profiles/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && (uid == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.id == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(uid) && isValidUserProfile(incoming()) &&
+        incoming().id == uid &&
+        incoming().created_at == request.time &&
+        incoming().updated_at == request.time && (
+          isAdmin() ||
+          (uid == request.auth.uid && incoming().role == 'member' && incoming().email == request.auth.token.email)
+        );
+      allow update: if isVerifiedUser() && isValidId(uid) && isValidUserProfile(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().created_at == existing().created_at &&
+        incoming().updated_at == request.time && (
+          isAdmin() ||
+          (uid == request.auth.uid &&
+            incoming().email == existing().email &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'login_id', 'updated_at']))
+        );
+      allow delete: if isAdmin() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    match /member_invites/{inviteId} {
+      allow get: if isVerifiedUser() && isValidId(inviteId) && (isAdmin() || resource == null || resource.data.email == request.auth.token.email);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.email == request.auth.token.email);
+      allow create: if isVerifiedUser() && isValidId(inviteId) && isValidMemberInvite(incoming()) &&
+        incoming().id == inviteId &&
+        incoming().created_by == request.auth.uid &&
+        incoming().created_at == request.time &&
+        isAdmin();
+      allow update: if isVerifiedUser() && isValidId(inviteId) && isValidMemberInvite(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().created_by == existing().created_by &&
+        incoming().created_at == existing().created_at &&
+        isAdmin();
+      allow delete: if isAdmin() && isValidId(inviteId);
+    }
+
+    match /tasks/{taskId} {
+      allow get: if isVerifiedUser() && isValidId(taskId) && (isAdmin() || isTaskAssignee(existing()));
+      allow list: if isAdmin() || (isVerifiedUser() && isTaskAssignee(resource.data));
+      allow create: if isVerifiedUser() && isValidId(taskId) && isValidTask(incoming()) &&
+        incoming().id == taskId &&
+        incoming().created_by == request.auth.uid &&
+        incoming().last_changed_by == request.auth.uid &&
+        incoming().created_at == request.time &&
+        incoming().updated_at == request.time &&
+        incoming().status == 'open' &&
+        incoming().completed_at == null &&
+        incoming().closed_at == null && (
+          isAdmin() ||
+          (incoming().management_assigned == false &&
+            incoming().assigned_to == request.auth.uid &&
+            incoming().assignees.size() == 1 &&
+            incoming().assignees[0] == request.auth.uid)
+        );
+      allow update: if isVerifiedUser() && isValidId(taskId) && isValidTask(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().code == existing().code &&
+        incoming().created_by == existing().created_by &&
+        incoming().created_at == existing().created_at &&
+        incoming().last_changed_by == request.auth.uid &&
+        incoming().updated_at == request.time && (
+          isAdmin() || (
+            isTaskAssignee(existing()) &&
+            incoming().management_assigned == existing().management_assigned && (
+              // Action: Member status transition (open / in_progress / completed only, before management review)
+              (!(existing().status in ['completed', 'closed', 'management_complete']) &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'completed_at', 'last_changed_by', 'updated_at']) &&
+                incoming().status in ['open', 'in_progress', 'completed']) ||
+              // Action: Member task detail edit (no status or assignee changes, before management review)
+              (!(existing().status in ['completed', 'closed', 'management_complete']) &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['name', 'details', 'deadline', 'hashtags', 'last_changed_by', 'updated_at']) &&
+                incoming().status == existing().status) ||
+              // Action: Sync last_update_at when posting an update (allowed until closed/approved)
+              (!(existing().status in ['closed', 'management_complete']) &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['last_update_at', 'last_changed_by', 'updated_at']) &&
+                incoming().status == existing().status)
+            )
+          )
+        );
+      allow delete: if isAdmin() && isValidId(taskId);
+
+      match /updates/{updateId} {
+        allow get: if isVerifiedUser() && isValidId(taskId) && isValidId(updateId) && canReadParentTask(taskId);
+        allow list: if isVerifiedUser() && isValidId(taskId) && resource.data.task_id == taskId && canReadParentTask(taskId);
+        allow create: if isVerifiedUser() && isValidId(taskId) && isValidId(updateId) && isValidTaskUpdate(incoming()) &&
+          incoming().id == updateId &&
+          incoming().task_id == taskId &&
+          incoming().created_by == request.auth.uid &&
+          incoming().last_changed_by == request.auth.uid &&
+          incoming().created_at == request.time &&
+          incoming().updated_at == request.time &&
+          canWriteParentTaskUpdate(taskId);
+        allow update: if isVerifiedUser() && isValidId(taskId) && isValidId(updateId) && isValidTaskUpdate(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().task_id == existing().task_id &&
+          incoming().created_by == existing().created_by &&
+          incoming().created_at == existing().created_at &&
+          incoming().last_changed_by == request.auth.uid &&
+          incoming().updated_at == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'note', 'entry_date', 'kind', 'grid_rows', 'attachment_name', 'attachment_data', 'last_changed_by', 'updated_at'
+          ]) && (
+            isAdmin() ||
+            (existing().created_by == request.auth.uid && canWriteParentTaskUpdate(taskId))
+          );
+        allow delete: if isVerifiedUser() && isValidId(taskId) && isValidId(updateId) && (
+          isAdmin() ||
+          (existing().created_by == request.auth.uid && canWriteParentTaskUpdate(taskId))
+        );
+      }
+    }
+
+    match /activity_events/{eventId} {
+      allow get: if isAdmin() && isValidId(eventId);
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(eventId) && isValidActivityEvent(incoming()) &&
+        incoming().id == eventId &&
+        incoming().actor_id == request.auth.uid &&
+        incoming().created_at == request.time &&
+        canReadParentTask(incoming().task_id);
+      allow update, delete: if false;
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isVerifiedUser() && isValidId(notificationId) && (existing().recipient_id == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && resource.data.recipient_id == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(notificationId) && isValidNotification(incoming()) &&
+        incoming().id == notificationId &&
+        incoming().actor_id == request.auth.uid &&
+        incoming().read_at == null &&
+        incoming().created_at == request.time &&
+        canReadParentTask(incoming().task_id);
+      allow update: if isVerifiedUser() && isValidId(notificationId) && isValidNotification(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().event_id == existing().event_id &&
+        incoming().recipient_id == existing().recipient_id &&
+        incoming().task_id == existing().task_id &&
+        incoming().actor_id == existing().actor_id &&
+        incoming().created_at == existing().created_at &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read_at']) &&
+        (existing().recipient_id == request.auth.uid || isAdmin());
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    match /notification_templates/{eventType} {
+      allow get: if isAdmin() && isValidId(eventType);
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(eventType) && isValidNotificationTemplate(incoming()) &&
+        incoming().event_type == eventType &&
+        incoming().updated_by == request.auth.uid &&
+        incoming().updated_at == request.time &&
+        isAdmin();
+      allow update: if isVerifiedUser() && isValidId(eventType) && isValidNotificationTemplate(incoming()) &&
+        incoming().event_type == existing().event_type &&
+        incoming().updated_by == request.auth.uid &&
+        incoming().updated_at == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title_template', 'body_template', 'revision', 'updated_by', 'updated_at']) &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    match /notification_template_audit/{auditId} {
+      allow get: if isAdmin() && isValidId(auditId);
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(auditId) && isValidNotificationTemplateAudit(incoming()) &&
+        incoming().id == auditId &&
+        incoming().actor_id == request.auth.uid &&
+        incoming().created_at == request.time &&
+        isAdmin();
+      allow update, delete: if false;
+    }
+  }
+}
